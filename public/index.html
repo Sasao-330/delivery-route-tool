@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>配送ルート＆時刻表作成ツール（現場リカバリ対応版）</title>
+<title>配送ルート＆時刻表作成ツール（八王子町別マップ搭載版）</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
 <style>
   * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; box-sizing: border-box; }
@@ -12,7 +12,7 @@
   h1 { font-size: 1.2rem; margin: 0; color: #1a365d; }
   .main-nav { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; background: #fff; padding: 8px 12px; border-radius: 8px; margin-bottom: 12px; box-shadow: 0 2px 4px rgba(0,0,0,0.08); }
   .nav-tabs { display: flex; gap: 8px; flex-wrap: wrap; }
-  .nav-tab { padding: 8px 16px; font-size: 0.95rem; font-weight: bold; border: 2px solid #cbd5e0; background: #f7fafc; color: #4a5568; border-radius: 6px; cursor: pointer; }
+  .nav-tab { padding: 8px 14px; font-size: 0.92rem; font-weight: bold; border: 2px solid #cbd5e0; background: #f7fafc; color: #4a5568; border-radius: 6px; cursor: pointer; }
   .nav-tab.active { background: #2b6cb0; color: #fff; border-color: #2b6cb0; }
   .nav-right { display: flex; gap: 8px; flex-wrap: wrap; }
   .btn-manual { padding: 8px 14px; font-size: 0.9rem; font-weight: bold; background: #2c5282; color: #fff; border: none; border-radius: 6px; cursor: pointer; }
@@ -70,7 +70,6 @@
   .job-tag { display: inline-block; padding: 1px 6px; border-radius: 4px; font-size: 0.76rem; font-weight: bold; color: #fff; margin-left: 4px; }
   .tag-delivery { background: #2b6cb0; } .tag-return { background: #c53030; }
   .tag-both { background: #2f855a; } .tag-base { background: #d69e2e; color: #1a202c; }
-  .actual-dep-tag { display: inline-block; background: #2d3748; color: #fff; font-size: 0.72rem; padding: 1px 5px; border-radius: 3px; margin-left: 4px; }
 
   .route-detail-col { flex: 1; min-width: 240px; }
   .route-edit-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; font-size: 0.82rem; background: #f7fafc; padding: 6px 8px; border-radius: 5px; }
@@ -92,6 +91,13 @@
   .map-step-card { padding: 8px; border-bottom: 1px solid #edf2f7; font-size: 0.84rem; cursor: pointer; border-radius: 4px; }
   .map-step-card:hover { background: #ebf8ff; }
   .custom-pin { display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%; color: #fff; font-weight: bold; font-size: 13px; border: 2px solid #fff; box-shadow: 0 2px 5px rgba(0,0,0,0.4); }
+
+  .h-legend { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; font-size: 0.82rem; }
+  .h-leg-item { display: inline-flex; align-items: center; gap: 4px; font-weight: bold; }
+  .h-leg-dot { width: 14px; height: 14px; border-radius: 3px; display: inline-block; }
+  #hachiojiCanvas { width: 100%; max-width: 100%; border-radius: 8px; border: 1px solid #cbd5e0; cursor: pointer; display: block; background: #fff; }
+  .h-popup-card { background: #ebf8ff; border: 2px solid #2b6cb0; border-radius: 8px; padding: 12px; margin-top: 12px; }
+  .h-client-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; background: #fff; padding: 8px 10px; border-radius: 6px; margin-top: 6px; border: 1px solid #cbd5e0; }
 
   .modal-bg { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.55); z-index: 9999; align-items: center; justify-content: center; padding: 14px; }
   .modal-box { background: #fff; max-width: 780px; width: 100%; max-height: 90vh; overflow-y: auto; border-radius: 10px; padding: 20px; box-shadow: 0 10px 25px rgba(0,0,0,0.25); }
@@ -121,6 +127,7 @@
   <div class="nav-tabs">
     <button class="nav-tab active" id="tabCreateBtn" onclick="switchView('create')">📝 ルート作成・調整</button>
     <button class="nav-tab" id="tabMapBtn" onclick="switchView('map')">🗺️ ルートを確認（マップ表示）</button>
+    <button class="nav-tab" id="tabHachiojiBtn" onclick="switchView('hachioji')">🏙️ 八王子市 得意先マップ</button>
   </div>
   <div class="nav-right">
     <button class="btn-add-client" onclick="openClientModal()">➕ 得意先を新規登録</button>
@@ -128,6 +135,7 @@
   </div>
 </div>
 
+<!-- ビュー1：ルート作成・調整 -->
 <div id="viewCreate">
   <div class="card no-print">
     <div class="row">
@@ -244,7 +252,7 @@
     </div>
 
     <div class="lock-bar no-print" id="lockBar" style="display:none;">
-      <span id="lockBarMsg">🔒 <strong>手動調整モード中</strong>（↑↓での入れ替えや「帰社」の順番を保持しています）</span>
+      <span id="lockBarMsg">🔒 <strong>手動調整モード中</strong></span>
       <button class="btn-mini" onclick="runAutoOptimize()">🔄 最適順で再計算（実発入力済みは固定）</button>
     </div>
 
@@ -253,6 +261,7 @@
   </div>
 </div>
 
+<!-- ビュー2：ルートを確認（マップ） -->
 <div id="viewMap" style="display:none;">
   <div class="card">
     <div class="row" style="justify-content:space-between; margin-bottom:10px;">
@@ -272,6 +281,37 @@
       </div>
       <div class="map-side-list" id="mapSideList"></div>
     </div>
+  </div>
+</div>
+
+<!-- ビュー3：八王子市 得意先マップ -->
+<div id="viewHachioji" style="display:none;">
+  <div class="card">
+    <div class="row" style="justify-content:space-between; margin-bottom:8px;">
+      <div>
+        <strong style="font-size:1.1rem; color:#1a365d;">🏙️ 八王子市 得意先マップ（色付きの町をタップすると得意先が出ます）</strong>
+      </div>
+      <button class="btn-sub" onclick="switchView('create')">← ルート編集画面に戻る</button>
+    </div>
+
+    <div class="h-legend">
+      <span class="h-leg-item"><span class="h-leg-dot" style="background:#4a5568;"></span>A:地元・堀之内周辺（拠点あり）</span>
+      <span class="h-leg-item"><span class="h-leg-dot" style="background:#b7791f;"></span>B:八王子南東</span>
+      <span class="h-leg-item"><span class="h-leg-dot" style="background:#dd6b20;"></span>C:八王子北・中心</span>
+      <span class="h-leg-item"><span class="h-leg-dot" style="background:#c53030;"></span>D:八王子西</span>
+      <span class="h-leg-item"><span class="h-leg-dot" style="background:#0987a0;"></span>F:日野隣接（高倉町）</span>
+    </div>
+
+    <div id="hachiojiUploadFallback" style="display:none;background:#fffaf0;border:1px solid #ed8936;padding:10px;border-radius:6px;margin-bottom:10px;font-size:0.86rem;">
+      <strong>⚠️ 八王子市地図画像（<code>public/hachioji.png</code>）がまだ見つかりません：</strong>
+      GitHubの <code>public</code> フォルダに <code>hachioji.png</code> をアップロードすると自動表示されます。<br>
+      今すぐ手元の画像で確認する場合はこちらから選択してください（この端末に記憶されます）：
+      <input type="file" id="hMapFileInp" accept="image/*" style="margin-top:6px;">
+    </div>
+
+    <canvas id="hachiojiCanvas"></canvas>
+
+    <div id="hTownPopup" class="h-popup-card" style="display:none;"></div>
   </div>
 </div>
 
@@ -370,12 +410,12 @@
         <div class="m-item-body">作成した配送ルートを<strong>国土地理院の地図</strong>の上に表示します。拠点と各訪問先に番号入りピンが立ち、ルート線で結ばれるため、「ムダな戻りや交差がないか」を目視で確認できます。</div>
       </div>
       <div class="m-item">
-        <div class="m-item-head">➕ 得意先を新規登録（ボタン）</div>
-        <div class="m-item-body">既存の60件に載っていない新しい得意先を登録する画面を開きます。登録した得意先はブラウザに保存され、次回開いたときもずっと使えます（詳細は5ページ目参照）。</div>
+        <div class="m-item-head">🏙️ 八王子市 得意先マップ（タブ）</div>
+        <div class="m-item-body">八王子市の町別地図上で、得意先のある町がエリアごとに色分け表示されます。<strong>色付きの町をタップすると、その町の得意先一覧が表示され、そのまま本日のルートへ追加</strong>できます。</div>
       </div>
       <div class="m-item">
-        <div class="m-item-head">📖 取扱説明書（ボタン）</div>
-        <div class="m-item-body">現在ご覧になっているこのマニュアルを開きます。操作に迷った際や新人ドライバーへの説明時にいつでも確認できます。</div>
+        <div class="m-item-head">➕ 得意先を新規登録 ／ 📖 取扱説明書（ボタン）</div>
+        <div class="m-item-body">新しい得意先の登録・管理画面、およびこの説明書を開きます。</div>
       </div>
     </div>
 
@@ -387,22 +427,18 @@
       </div>
       <div class="m-item">
         <div class="m-item-head">種別（新規選択時）プルダウン</div>
-        <div class="m-item-body">「納品」「返却」「納品と返却」を選びます。新しくチェックを入れる際の初期値になります。返却が多い日はあらかじめ「返却」にしてからチェックすると手間が省けます。</div>
+        <div class="m-item-body">「納品」「返却」「納品と返却」を選びます。新しくチェックを入れる際の初期値になります。</div>
       </div>
       <div class="m-item">
-        <div class="m-item-head">＋ 帰社（2便積込）を追加（ボタン）</div>
-        <div class="m-item-body">車がいっぱいで<strong>1度「多摩営業所（八王子市堀之内2-24-1）」に戻ってから2便目に出発する</strong>場合に使います。押すとルートに「帰社（黄色）」が追加されるので、下段ルートの「↑」「↓」ボタンで戻りたい位置へ移動してください。</div>
-      </div>
-      <div class="m-item">
-        <div class="m-item-head">全解除（ボタン）</div>
-        <div class="m-item-body">選択中の得意先・時間指定・追加した個人宅・帰社をすべてリセットして、白紙の状態に戻します。</div>
+        <div class="m-item-head">＋ 帰社（2便積込）を追加 ＆ 全解除（ボタン）</div>
+        <div class="m-item-body">1度「多摩営業所」に戻って積み込む（2便にする）ときに使います。「全解除」はすべての選択と時刻入力を白紙に戻します。</div>
       </div>
       <div class="m-item">
         <div class="m-item-head">エリアタブ ＆ 得意先リスト各行（A〜K順・郵便番号順）</div>
         <div class="m-item-body">
           ・<strong>並び順：</strong>「すべて」表示ではエリア順（A〜K）、各エリアの中は<strong>郵便番号順（近い順）</strong>で並んでいます。<br>
-          ・<strong>得意先名の色分け：</strong>得意先名（略称）はエリアごとに色分けされており、<strong>得意先名・得意先名称・住所1・住所2・建物名</strong>が表示されます。<br>
-          ・<strong>チェック・種別・時間指定：</strong>「指定なし」「午前 (~12:00)」「午後 (12:00~)」「時間指定（時刻入力）」を選べます。時間指定を選ぶと自動でチェックも入ります。
+          ・<strong>得意先名の色分け：</strong>得意先名はエリアごとに色分けされており、<strong>得意先名・得意先名称・住所1・住所2・建物名</strong>が表示されます。<br>
+          ・<strong>チェック・種別・時間指定：</strong>「指定なし」「午前 (~12:00)」「午後 (12:00~)」「時間指定」を選べます。
         </div>
       </div>
     </div>
@@ -410,28 +446,12 @@
     <div class="m-page" id="mPage3">
       <div class="m-section-title">3. 個人宅（臨時配送先）を追加ブロック</div>
       <div class="m-item">
-        <div class="m-item-head">個人宅名（必須）</div>
-        <div class="m-item-body">訪問する個人のお客様のお名前を入力します（例：<code>山田 太郎 様宅</code>）。</div>
+        <div class="m-item-head">個人宅名・郵便番号自動検索・住所</div>
+        <div class="m-item-body">お名前と郵便番号（7桁）を入力すると「東京都〇〇市〇〇町」まで自動で入ります。後ろに番地・建物名を追記してください。</div>
       </div>
       <div class="m-item">
-        <div class="m-item-head">郵便番号（7桁）＆「検索」ボタン</div>
-        <div class="m-item-body">郵便番号を7桁（ハイフンなしでも可）入力すると、自動で「東京都〇〇市〇〇町」まで住所欄に入力されます。通信できない環境ではそのまま住所欄へ手入力してください。</div>
-      </div>
-      <div class="m-item">
-        <div class="m-item-head">住所（必須・番地まで入力）</div>
-        <div class="m-item-body">郵便番号で自動入力された後ろに、番地や建物名を書き足してください（例：<code>2-5-1</code>）。この住所をもとに地図位置と移動時間が自動計算されます。</div>
-      </div>
-      <div class="m-item">
-        <div class="m-item-head">種別・時間指定・作業時間（分）</div>
-        <div class="m-item-body">納品／返却の種別、午前・午後・何時指定、現地での作業時間（初期値10分、ベッド組立などがあれば30分等）を設定します。</div>
-      </div>
-      <div class="m-item">
-        <div class="m-item-head">依頼得意先名・担当者</div>
-        <div class="m-item-body">どの得意先・どの営業担当からの依頼かを記録できます（入力欄に文字を打つと登録済みの得意先名や担当者名が候補表示されます）。下段のルート表やコピーテキストにも記載されます。</div>
-      </div>
-      <div class="m-item">
-        <div class="m-item-head">エリア目安 ＆「＋ 個人宅をルートに追加」ボタン</div>
-        <div class="m-item-body">通常は「住所から自動判定」のままでOKです。追加ボタンを押すと、入力された住所からエリアと位置が自動判定され、一番近いルート位置に組み込まれます。</div>
+        <div class="m-item-head">種別・時間指定・作業時間・依頼得意先・担当者</div>
+        <div class="m-item-body">納品／返却、時間指定、作業時間（分）、依頼元の得意先名・担当者（候補から選択可）を入力して「＋ 個人宅をルートに追加」を押します。</div>
       </div>
     </div>
 
@@ -439,59 +459,37 @@
       <div class="m-section-title">4. 本日の推奨ルート＆予定時刻表ブロック</div>
       <div class="m-item">
         <div class="m-item-head">運行設定バー（出発時刻・基本作業時間・走行ペース）</div>
-        <div class="m-item-body">
-          ・<strong>🕘 出発時刻：</strong>営業所を出発する時刻（初期値 <code>09:00</code>）。変更すると全ルートの着発時刻が即座に再計算されます。<br>
-          ・<strong>🛠️ 基本作業時間：</strong>1件あたりの標準作業時間（初期値 <code>10分</code>）。個別変更していない全箇所に反映されます。<br>
-          ・<strong>🚗 走行ペース：</strong>「空いている(28km/h)」「標準(24km/h)」「混雑・雨天(18km/h)」から選びます。
-        </div>
+        <div class="m-item-body">出発時刻（初期値09:00）、基本作業時間（10分）、走行ペース（空いている/標準/混雑）を調整できます。</div>
       </div>
       <div class="m-item">
-        <div class="m-item-head">回転方向 ＆「🔄 自動最適順に並べ直す」ボタン</div>
-        <div class="m-item-body">
-          ・<strong>反時計回り【基本】 / 時計回り【八王子先回り】：</strong>基本の回り方を指定します。<br>
-          ・<strong>🔄 自動最適順に並べ直す：</strong><strong>時間指定（何時・午前・午後）を最優先で厳守</strong>しつつ、ムダの少ない最適順へ並べ直します。もし途中で「実発時刻」を入力している行があれば、<strong>その行までは固定して残りの未完了ルートだけを最適化</strong>します。
-        </div>
+        <div class="m-item-head">回転方向 ＆「🔄 自動最適順に並べ直す」</div>
+        <div class="m-item-body"><strong>時間指定を最優先で厳守</strong>しつつ最適順に並べ直します。途中で「実発時刻」を入力している行がある場合は、<strong>その行までは固定して残りの未完了ルートだけを最適化</strong>します。</div>
       </div>
       <div class="m-item">
         <div class="m-item-head">途中の遅延・差し込み対応（実発時刻の入力・🕒今ボタン）</div>
         <div class="m-item-body">
-          ・予想以上に作業が長引き「3番目の出発が10:45になってしまった！」という時は、3番目の操作バーにある<strong>「実発:」欄に <code>10:45</code> を入力（または「🕒今」ボタンをタップ）</strong>してください。<br>
-          ・その時刻を基準に、<strong>4番目以降の到着時刻・帰社予定がすべて自動で再計算</strong>されます。（元に戻したい時は「↺」ボタンを押します）<br>
-          ・途中で急な差し込みが入った場合は、上段から追加して「↑」「↓」で差し込むか、「🔄 自動最適順に並べ直す」で残りルートを組み直せます。
+          ・作業が押して「3番目の出発が10:45になってしまった！」という時は、3番目の操作バーの<strong>「実発:」欄に <code>10:45</code> を入力（または「🕒今」をタップ）</strong>してください。<br>
+          ・即座に4番目以降の到着・出発・帰社予定がすべて再計算されます（戻したい時は「↺」を押します）。
         </div>
       </div>
       <div class="m-item">
-        <div class="m-item-head">出力ボタン・色分け・時間指定ルール</div>
+        <div class="m-item-head">色分け・時間指定ルール・出力（コピー／印刷／Googleマップ）</div>
         <div class="m-item-body">
-          ・<strong>○番目の枠の色：</strong><span style="background:#2b6cb0;color:#fff;padding:0 5px;border-radius:3px;">青＝納品</span> ／ <span style="background:#c53030;color:#fff;padding:0 5px;border-radius:3px;">赤＝返却</span> ／ <span style="background:#2f855a;color:#fff;padding:0 5px;border-radius:3px;">緑＝納品と返却</span> ／ <span style="background:#d69e2e;color:#1a202c;padding:0 5px;border-radius:3px;">黄＝帰社</span><br>
-          ・<strong>時間指定の計算：</strong>早く着く場合は「⏳ 早着待機」となり、<strong>指定時刻から作業時間がスタート</strong>します。遅れる場合は「⚠️ 約○分遅れ見込み」と警告が出ます。<br>
-          ・<strong>コピー／印刷／Googleマップナビ：</strong>LINE共有用テキストのコピー、色付き印刷、9箇所自動分割のGoogleマップ起動が可能です。
+          ・<span style="background:#2b6cb0;color:#fff;padding:0 5px;border-radius:3px;">青＝納品</span> ／ <span style="background:#c53030;color:#fff;padding:0 5px;border-radius:3px;">赤＝返却</span> ／ <span style="background:#2f855a;color:#fff;padding:0 5px;border-radius:3px;">緑＝納品と返却</span> ／ <span style="background:#d69e2e;color:#1a202c;padding:0 5px;border-radius:3px;">黄＝帰社</span><br>
+          ・時間指定より早く着く場合は指定時刻まで待機し、<strong>指定時刻から作業時間がスタート</strong>します。
         </div>
       </div>
     </div>
 
     <div class="m-page" id="mPage5">
-      <div class="m-section-title">5. マップ確認画面・新規得意先の登録とデータ共有</div>
+      <div class="m-section-title">5. マップ確認・八王子市マップ・新規登録</div>
       <div class="m-item">
-        <div class="m-item-head">🗺️ マップ確認画面の見方</div>
-        <div class="m-item-body">
-          ・地図上に「拠（多摩営業所）」と「1, 2, 3...」の数字入りピン（青・赤・緑・黄）が表示され、ルート線で繋がります。<br>
-          ・帰社（2便）を挟むと、1便目（青実線）と2便目（紫破線）で線が色分けされます。<br>
-          ・ピンや右側のリストをクリックすると詳細が表示されます。地図右上のボタンで「淡色地図」「標準地図」を切り替えられます。
-        </div>
+        <div class="m-item-head">🗺️ ルートを確認（国土地理院地図）＆ 🏙️ 八王子市 得意先マップ</div>
+        <div class="m-item-body">ルート確認では地図上に順番ピンと線が引かれます。八王子市得意先マップでは色分けされた町をタップするだけで得意先の確認・ルート追加ができます。</div>
       </div>
       <div class="m-item">
-        <div class="m-item-head">➕ 新規得意先の登録方法</div>
-        <div class="m-item-body">
-          ・最上部の「➕ 得意先を新規登録」を押し、得意先名・得意先名称・郵便番号・住所1・住所2・建物名を入力して登録します。<br>
-          ・登録すると「新規」バッジ付きで通常リストに加わり、最適ルート計算にも自動で組み込まれます。
-        </div>
-      </div>
-      <div class="m-item">
-        <div class="m-item-head">📤 別のパソコン・スマホへのデータ共有方法</div>
-        <div class="m-item-body">
-          ・登録した新規得意先は「今使っているブラウザ内」に保存されます。他のPCや部下のスマホにも同じ新規得意先を入れたい場合は、登録画面下の<strong>「📤 追加データをコピー」</strong>を押し、別のPCの<strong>「📥 他PCから取り込む」</strong>欄に貼り付けて取り込んでください。
-        </div>
+        <div class="m-item-head">➕ 新規得意先の登録 ＆ データ共有</div>
+        <div class="m-item-body">新規登録した得意先はブラウザに保存されます。別のPCやスマホに移す際は「📤 追加データをコピー」→「📥 他PCから取り込む」をご利用ください。</div>
       </div>
     </div>
 
@@ -507,25 +505,22 @@
 <script>
 const ORIGIN = { id: "ORIGIN", area: "拠点", shortName: "多摩営業所", name: "多摩営業所（帰社・積込）", addr1: "東京都", addr2: "八王子市堀之内2-24-1", bldg: "", lat: 35.6305, lng: 139.4035 };
 const STORAGE_KEY = "tama_route_custom_clients_v2";
+const HMAP_STORAGE_KEY = "tama_route_hachioji_img_v1";
 
 const baseMasterData = [
-  // E: 多摩
   {id:"c12476", area:"E", zip:"2060035", shortName:"さくら唐木田", kana:"サクラカラキダ", name:"さくらの郷 唐木田", addr1:"東京都", addr2:"多摩市唐木田1-29-11", bldg:"さくらの郷 唐木田", lat:35.614, lng:139.413},
   {id:"c105",   area:"E", zip:"2060034", shortName:"ぬくもり工房", kana:"シーエスヌクモリコウボウ", name:"ぬくもり工房", addr1:"東京都", addr2:"多摩市鶴牧2-21-13", bldg:"ペアタウン多摩 A101", lat:35.621, lng:139.420},
   {id:"c22",    area:"E", zip:"2060033", shortName:"シルバーA", kana:"カブシキガイシャ シルバーアシスト", name:"株式会社シルバーアシスト", addr1:"東京都", addr2:"多摩市落合3-9-1", bldg:"", lat:35.620, lng:139.429},
   {id:"c66",    area:"E", zip:"2060033", shortName:"HR多摩東", kana:"ヘルスレントタマヒガシ ステーション", name:"ヘルスレント多摩東ステーション", addr1:"東京都", addr2:"多摩市落合1-21-10", bldg:"", lat:35.623, lng:139.428},
   {id:"c13391", area:"E", zip:"2060025", shortName:"多摩永山ガーデン", kana:"タマナガヤマガーデン", name:"多摩永山ガーデン", addr1:"東京都", addr2:"多摩市永山2-6", bldg:"多摩永山ガーデン", lat:35.630, lng:139.448},
   {id:"c27",    area:"E", zip:"2060002", shortName:"西東京M", kana:"ニシトウキョウメディカル", name:"西東京メディカル株式会社", addr1:"東京都", addr2:"多摩市一ノ宮4-40-3", bldg:"聖蹟桜ヶ丘ガーデンハウス1F", lat:35.650, lng:139.442},
-  // I: 調布
   {id:"c2851",  area:"I", zip:"1820035", shortName:"カンバニュラ", kana:"カンバニュラ", name:"カンバニュラ", addr1:"東京都", addr2:"調布市上石原3-56-16", bldg:"", lat:35.654, lng:139.525},
   {id:"c14240", area:"I", zip:"1820024", shortName:"ニック調布", kana:"ニック カブシキガイシャ チョウフエイギョウショ", name:"ニック株式会社 調布営業所", addr1:"東京都", addr2:"調布市布田5-33-1", bldg:"", lat:35.647, lng:139.542},
   {id:"c9489",  area:"I", zip:"1820024", shortName:"愛安住 調布", kana:"カブシキガイシャアイアンジュ チョウフエイギョウショ", name:"株式会社愛安住 調布営業所", addr1:"東京都", addr2:"調布市布田3丁目45-6", bldg:"", lat:35.652, lng:139.546},
   {id:"c6004",  area:"I", zip:"1820005", shortName:"アース調布", kana:"アースサポートチョウフ", name:"アースサポート調布", addr1:"東京都", addr2:"調布市つつじヶ丘1丁目5番2号", bldg:"", lat:35.657, lng:139.575},
   {id:"c3543",  area:"I", zip:"1820013", shortName:"ケアウェル調布", kana:"ケアウェルチョウフテン", name:"ケアウェル調布店", addr1:"東京都", addr2:"調布市深大寺南町5-46-4", bldg:"", lat:35.664, lng:139.555},
-  // K: 都心23区
   {id:"c14138", area:"K", zip:"1310045", shortName:"あくとケア多摩", kana:"アクトケアタマ", name:"あくとケア多摩", addr1:"東京都", addr2:"墨田区押上1-17-6", bldg:"シャトレー押上101", lat:35.710, lng:139.813},
   {id:"c4611",  area:"K", zip:"1010051", shortName:"シルバーはあと", kana:"カブシキガイシャ ハートメディカルケア", name:"株式会社ハートメディカルケア", addr1:"東京都", addr2:"千代田区神田神保町2-4", bldg:"太平電業第2ビル 8F", lat:35.695, lng:139.758},
-  // H: 府中
   {id:"c10672", area:"H", zip:"1830013", shortName:"PAS府中", kana:"パナソニック エイジフリーショップ フチュウ", name:"パナソニック エイジフリーショップ 府中", addr1:"東京都", addr2:"府中市小柳町2-29-2", bldg:"シティコア内海1階", lat:35.660, lng:139.500},
   {id:"c3736",  area:"H", zip:"1830015", shortName:"ニック府中", kana:"ニック カブシキガイシャ フチュウエイギョウショ", name:"ニック株式会社 府中営業所", addr1:"東京都", addr2:"府中市清水が丘3-17-2", bldg:"", lat:35.668, lng:139.500},
   {id:"c12335", area:"H", zip:"1830015", shortName:"すりぃでぃ府中", kana:"スリーディメーション", name:"株式会社スリーディメーション", addr1:"東京都", addr2:"府中市清水が丘3-29-4", bldg:"第2落合コーポ102", lat:35.668, lng:139.502},
@@ -535,11 +530,9 @@ const baseMasterData = [
   {id:"c14606", area:"H", zip:"1830045", shortName:"ダーウィン", kana:"ダーウィン カブシキガイシャ", name:"ダーウィン株式会社", addr1:"東京都", addr2:"府中市美好町3-4-2", bldg:"分倍河原フラッツ302", lat:35.672, lng:139.475},
   {id:"c8240",  area:"H", zip:"1830021", shortName:"FT府中", kana:"カブシキガイシャフロンティア フチュウエイギョウショ", name:"株式会社フロンティア 府中営業所", addr1:"東京都", addr2:"府中市片町3-3-2", bldg:"", lat:35.670, lng:139.473},
   {id:"c3306",  area:"H", zip:"1830022", shortName:"SOMPO府中", kana:"ソンポケアフチュウ フクシヨウグ", name:"SOMPOケア府中 福祉用具", addr1:"東京都", addr2:"府中市宮西町2-16-2", bldg:"府中第一生命ビルディング2階", lat:35.671, lng:139.478},
-  // G: 国立・西東京
   {id:"c4183",  area:"G", zip:"2020015", shortName:"FT西東京(多摩)", kana:"カブシキガイシャフロンティア ニシトウキョウエイギョウショ", name:"株式会社フロンティア 西東京営業所", addr1:"東京都", addr2:"西東京市保谷町3-14-20", bldg:"", lat:35.735, lng:139.555},
   {id:"c58",    area:"G", zip:"1860003", shortName:"すりぃでぃ国立", kana:"スリーディメーション", name:"株式会社 スリーディメーション", addr1:"東京都", addr2:"国立市富士見台2-2-5", bldg:"", lat:35.678, lng:139.442},
   {id:"c3156",  area:"G", zip:"1860012", shortName:"IMS国立", kana:"イムスイノベーションオブメディカルサービス", name:"イノベーションオブメディカルサービス国立営業所", addr1:"東京都", addr2:"国立市泉三丁目26-17", bldg:"", lat:35.672, lng:139.442},
-  // F: 日野
   {id:"c60",    area:"F", zip:"1910001", shortName:"多摩ケア", kana:"タマケア・サポート ユウゲンガイシャ", name:"多摩ケア・サポート有限会社", addr1:"東京都", addr2:"日野市栄町4-27-8", bldg:"", lat:35.682, lng:139.398},
   {id:"c5552",  area:"F", zip:"1910062", shortName:"ひまわり館多摩", kana:"ヒマワリカンタマエイギョウショ", name:"ひまわり館多摩営業所", addr1:"東京都", addr2:"日野市多摩平1-14-100", bldg:"", lat:35.663, lng:139.383},
   {id:"c62",    area:"F", zip:"1910053", shortName:"ニック多摩", kana:"ニック", name:"ニック株式会社 多摩営業所", addr1:"愛知県", addr2:"日野市豊田3-11-6", bldg:"", lat:35.661, lng:139.383, mapFixAddr:"東京都日野市豊田3-11-6"},
@@ -547,7 +540,6 @@ const baseMasterData = [
   {id:"c10682", area:"F", zip:"1910062", shortName:"PAS日野", kana:"パナソニック エイジフリーショップ ヒノ", name:"パナソニック エイジフリーショップ 日野", addr1:"東京都", addr2:"日野市多摩平3丁目2番13号", bldg:"", group:"日野多摩平3-2-13", lat:35.666, lng:139.380},
   {id:"c38",    area:"F", zip:"1910062", shortName:"りんりん", kana:"キューオーエルケンキュウジョ リンリン", name:"ふれあい介護ショップ りんりん", addr1:"東京都", addr2:"日野市多摩平4-1-18", bldg:"メゾンセシライト601", lat:35.667, lng:139.378},
   {id:"c5485",  area:"F", zip:"1920033", shortName:"FT八王子(多摩)", kana:"カブシキガイシャフロンティア (タマ)", name:"株式会社フロンティア 八王子営業所", addr1:"東京都", addr2:"八王子市高倉町4-11", bldg:"", lat:35.665, lng:139.365},
-  // C: 八王子北中心
   {id:"c2719",  area:"C", zip:"1920045", shortName:"トーカイ多摩", kana:"トーカイタマエイギョウショ", name:"トーカイ多摩営業所", addr1:"東京都", addr2:"八王子市大和田町2-12-18", bldg:"", lat:35.663, lng:139.350},
   {id:"c36",    area:"C", zip:"1920045", shortName:"ケイアイ", kana:"ケイアイ", name:"株式会社 ケイアイ", addr1:"東京都", addr2:"八王子市大和田町3-10-12", bldg:"", lat:35.663, lng:139.348},
   {id:"c3466",  area:"C", zip:"1920045", shortName:"HR八王子", kana:"ヘルスレントハチオウジ ステーション", name:"ヘルスレント八王子ステーション", addr1:"東京都", addr2:"八王子市大和田町5-16-1-2階", bldg:"", lat:35.662, lng:139.346},
@@ -558,23 +550,19 @@ const baseMasterData = [
   {id:"c12470", area:"C", zip:"1920042", shortName:"さくら中野山王", kana:"サクラノナカノサンノウ", name:"さくらの郷 中野山王", addr1:"東京都", addr2:"八王子市中野山王2-20-11", bldg:"さくらの郷 中野山王", lat:35.670, lng:139.320},
   {id:"c4157",  area:"C", zip:"1920023", shortName:"アビ八王子", kana:"アビリティーズ・ケアネット ハチオウジ", name:"アビリティーズ・ケアネット株式会社八王子営業所", addr1:"東京都", addr2:"八王子市久保山町1-9-154", bldg:"", lat:35.692, lng:139.342},
   {id:"c21",    area:"C", zip:"1930801", shortName:"さつき", kana:"サツキメディカル", name:"有限会社 さつきメディカル", addr1:"東京都", addr2:"八王子市川口町1745", bldg:"小山ハイツ1階", lat:35.694, lng:139.293},
-  // D: 八王子西
   {id:"c2156",  area:"D", zip:"1930826", shortName:"こもれび", kana:"コモレビ", name:"こもれび", addr1:"東京都", addr2:"八王子市元八王子町3-2872-1", bldg:"城山病院内", lat:35.661, lng:139.275},
   {id:"c14125", area:"D", zip:"1930826", shortName:"ベストケア八王子", kana:"カイゴベストケアハチオウジ", name:"介護ショップベスト・ケア八王子", addr1:"東京都", addr2:"八王子市元八王子町3-488-3", bldg:"", lat:35.662, lng:139.288},
   {id:"c14",    area:"D", zip:"1930824", shortName:"クワバラ", kana:"クワバラ", name:"株式会社クワバラ", addr1:"東京都", addr2:"八王子市長房町492番地", bldg:"", lat:35.658, lng:139.300},
   {id:"c33",    area:"D", zip:"1930824", shortName:"シルバーS", kana:"シルバーサポート", name:"シルバーサポート・八王子", addr1:"東京都", addr2:"八王子市長房町405-1", bldg:"", lat:35.657, lng:139.301},
   {id:"c43",    area:"D", zip:"1930831", shortName:"オートラン", kana:"ニホンオートランニングシステム", name:"日本オートランニングシステム株式会社", addr1:"東京都", addr2:"八王子市並木町24-8", bldg:"コスモ八王子並木町102", lat:35.653, lng:139.305},
-  // B: 八王子南東
   {id:"c55",    area:"B", zip:"1930833", shortName:"十字会", kana:"ジュウジカイケアステーション", name:"有限会社 十字会ケアステーション", addr1:"東京都", addr2:"八王子市めじろ台2丁目1番1", bldg:"京王めじろ台マンションA棟1階", lat:35.643, lng:139.308},
   {id:"c14611", area:"B", zip:"1920916", shortName:"カミヤ八王子", kana:"クリエイティブカミヤショウナン", name:"クリエイティブカミヤ湘南営業所", addr1:"東京都", addr2:"八王子市みなみ野4-33-8", bldg:"すたいる八王子", lat:35.630, lng:139.322},
   {id:"c52",    area:"B", zip:"1920917", shortName:"シルバー", kana:"シルバー", name:"シルバー", addr1:"東京都", addr2:"八王子市西片倉1-9-2", bldg:"", lat:35.638, lng:139.333},
   {id:"c7629",  area:"B", zip:"1920906", shortName:"わかば", kana:"ケアショップ ワカバ", name:"ケアショップわかば", addr1:"東京都", addr2:"八王子市北野町557-19", bldg:"メゾン坂本102", lat:35.645, lng:139.354},
   {id:"cLL8",   area:"B", zip:"1920907", shortName:"LL八王子", kana:"リアンレーヴハチオウジ", name:"リアンレーヴ八王子", addr1:"東京都", addr2:"八王子市長沼町1246-2", bldg:"", lat:35.644, lng:139.366},
-  // J: 町田・相模原
   {id:"c4140",  area:"J", zip:"1940044", shortName:"ハートショップ", kana:"ハートショップ", name:"ハートショップ", addr1:"東京都", addr2:"町田市成瀬7-10-6", bldg:"成瀬団地6-106", lat:35.539, lng:139.473},
   {id:"c6535",  area:"J", zip:"2520333", shortName:"はもれび", kana:"ハモレビ", name:"はもれび", addr1:"神奈川県", addr2:"相模原市南区東大沼2-19-6", bldg:"", lat:35.541, lng:139.420},
   {id:"c107",   area:"J", zip:"2520181", shortName:"ウエマツ", kana:"ウエマツ", name:"有限会社ウエマツ", addr1:"神奈川県", addr2:"相模原市緑区佐野川12592-1", bldg:"", lat:35.639, lng:139.152},
-  // A: 地元・堀之内
   {id:"c37",    area:"A", zip:"1920352", shortName:"おおつか", kana:"フクシヨウグタイヨジギョウショ オオツカ", name:"福祉用具貸与事業所 おおつか", addr1:"東京都", addr2:"八王子市大塚796-1", bldg:"", lat:35.637, lng:139.405},
   {id:"c41",    area:"A", zip:"1920355", shortName:"アイム", kana:"アイム", name:"株式会社 アイム", addr1:"東京都", addr2:"八王子市堀之内3-4-12", bldg:"", lat:35.631, lng:139.402},
   {id:"c12764", area:"A", zip:"1920355", shortName:"堀之内ハウス", kana:"ファミィー・ホスピスホリノウチハウス", name:"ファミィー・ホスピス堀之内ハウス（モデルルーム）", addr1:"東京都", addr2:"八王子市堀之内3-30-9", bldg:"ファミィー・ホスピス堀之内ハウス", lat:35.632, lng:139.400},
@@ -784,9 +772,12 @@ function switchView(view) {
   currentView = view;
   document.getElementById("viewCreate").style.display = (view === "create") ? "block" : "none";
   document.getElementById("viewMap").style.display = (view === "map") ? "block" : "none";
+  document.getElementById("viewHachioji").style.display = (view === "hachioji") ? "block" : "none";
   document.getElementById("tabCreateBtn").classList.toggle("active", view === "create");
   document.getElementById("tabMapBtn").classList.toggle("active", view === "map");
+  document.getElementById("tabHachiojiBtn").classList.toggle("active", view === "hachioji");
   if (view === "map") renderMapView();
+  if (view === "hachioji") initHachiojiMapView();
 }
 
 function timeToMin(str) { const [h, m] = str.split(":").map(Number); return h * 60 + m; }
@@ -957,14 +948,11 @@ function simulateRoute(order, startPos, startMin, speedKmh, includeReturn = true
     const tr = calcTravelMin(pos, it, speedKmh);
     const arr = time + tr;
     let wait = 0, late = 0;
-    if (it.tc.type === "am") {
-      if (arr > 720) { late = arr - 720; amLateCount++; }
-    } else if (it.tc.type === "pm") {
-      if (arr < 720) wait = 720 - arr;
-    } else if (it.tc.type === "exact") {
+    if (it.tc.type === "am") { if (arr > 720) { late = arr - 720; amLateCount++; } }
+    else if (it.tc.type === "pm") { if (arr < 720) wait = 720 - arr; }
+    else if (it.tc.type === "exact") {
       const target = timeToMin(it.tc.time);
-      if (arr < target) wait = target - arr;
-      else if (arr > target) { late = arr - target; exactLateCount++; }
+      if (arr < target) wait = target - arr; else if (arr > target) { late = arr - target; exactLateCount++; }
     }
     if (lastLoopIdx !== -1 && it.loopIdx < lastLoopIdx) revCount++;
     lastLoopIdx = it.loopIdx;
@@ -1101,7 +1089,6 @@ function findNearestLoopIdx(item, orderedMaster) {
   return bestIdx + 0.5;
 }
 
-// 実績時刻(actualDep)が入っている最後の地点までは固定し、それ以降の未完了ルートを最適化する
 function runAutoOptimize() {
   manualLocked = false;
   const dir = document.querySelector('input[name="dir"]:checked').value;
@@ -1111,22 +1098,17 @@ function runAutoOptimize() {
   const loopMap = new Map(orderedMaster.map(d => [d.id, d]));
   const speedKmh = parseInt(document.getElementById("speedKmh").value, 10) || 24;
 
-  // 最後の「実発時刻入力済み」行を探す
   let lastFixedIdx = -1;
-  routeSequence.forEach((r, idx) => {
-    if (r.actualDep && r.actualDep.trim() !== "") lastFixedIdx = idx;
-  });
+  routeSequence.forEach((r, idx) => { if (r.actualDep && r.actualDep.trim() !== "") lastFixedIdx = idx; });
 
   const currentSchedule = buildSchedule();
-  let startPos = ORIGIN;
-  let currTime = timeToMin(document.getElementById("startTime").value || "09:00");
+  let startPos = ORIGIN, currTime = timeToMin(document.getElementById("startTime").value || "09:00");
   const newSeq = [];
 
   if (lastFixedIdx >= 0) {
     for (let i = 0; i <= lastFixedIdx; i++) newSeq.push(routeSequence[i]);
     const fixedLast = currentSchedule[lastFixedIdx];
-    startPos = fixedLast;
-    currTime = fixedLast.dep;
+    startPos = fixedLast; currTime = fixedLast.dep;
   }
 
   const remaining = routeSequence.slice(lastFixedIdx + 1);
@@ -1154,19 +1136,11 @@ function runAutoOptimize() {
 
   let segOrigin = startPos;
   remaining.forEach(r => {
-    if (r.kind === "base") {
-      flushSegment(segOrigin);
-      newSeq.push(r);
-      currTime += r.stay;
-      segOrigin = ORIGIN;
-    } else {
-      segment.push(r);
-    }
+    if (r.kind === "base") { flushSegment(segOrigin); newSeq.push(r); currTime += r.stay; segOrigin = ORIGIN; }
+    else segment.push(r);
   });
   flushSegment(segOrigin);
-
-  routeSequence = newSeq;
-  recalcAndRender();
+  routeSequence = newSeq; recalcAndRender();
 }
 
 function moveStep(idx, delta) {
@@ -1190,8 +1164,7 @@ function buildSchedule() {
   return routeSequence.map(r => {
     const hasActual = Boolean(r.actualDep && r.actualDep.trim() !== "");
     if (r.kind === "base") {
-      const travel = calcTravelMin(currPos, ORIGIN, speedKmh), arr = currTime + travel;
-      const calcDep = arr + r.stay;
+      const travel = calcTravelMin(currPos, ORIGIN, speedKmh), arr = currTime + travel, calcDep = arr + r.stay;
       const dep = hasActual ? timeToMin(r.actualDep) : calcDep;
       currPos = ORIGIN; currTime = dep;
       return { ...ORIGIN, uid: r.uid, kind: "base", jobType: "base", stay: r.stay, tc: { type: "none", time: "" }, travel, arr, wait: 0, late: 0, workStart: arr, dep, actualDep: r.actualDep || "", isManualDep: hasActual };
@@ -1346,39 +1319,17 @@ function recalcAndRender() {
     };
     stayLbl.appendChild(stayInp); stayLbl.append("分");
 
-    // 実際の出発時刻上書きコントロール
-    const depBox = document.createElement("div");
-    depBox.className = "dep-adjust-box";
+    const depBox = document.createElement("div"); depBox.className = "dep-adjust-box";
     depBox.innerHTML = `<span style="font-weight:bold;color:#2c5282;">実発:</span>`;
-    const depInp = document.createElement("input");
-    depInp.type = "time";
-    depInp.value = d.actualDep || "";
-    depInp.title = "遅れなどで実際に出発した時刻を入力すると4番目以降が再計算されます";
-    depInp.style.padding = "2px 4px";
-    depInp.style.fontSize = "0.82rem";
-    depInp.onchange = () => {
-      routeSequence[idx].actualDep = depInp.value || "";
-      recalcAndRender();
-    };
-    const btnNow = document.createElement("button");
-    btnNow.className = "btn-now";
-    btnNow.textContent = "🕒今";
-    btnNow.title = "現在時刻を実発時刻にセットして以降を再計算";
-    btnNow.onclick = () => {
-      routeSequence[idx].actualDep = getNowHHMM();
-      recalcAndRender();
-    };
-    depBox.appendChild(depInp);
-    depBox.appendChild(btnNow);
+    const depInp = document.createElement("input"); depInp.type = "time"; depInp.value = d.actualDep || "";
+    depInp.style.padding = "2px 4px"; depInp.style.fontSize = "0.82rem";
+    depInp.onchange = () => { routeSequence[idx].actualDep = depInp.value || ""; recalcAndRender(); };
+    const btnNow = document.createElement("button"); btnNow.className = "btn-now"; btnNow.textContent = "🕒今";
+    btnNow.onclick = () => { routeSequence[idx].actualDep = getNowHHMM(); recalcAndRender(); };
+    depBox.appendChild(depInp); depBox.appendChild(btnNow);
     if (d.isManualDep) {
-      const btnResetDep = document.createElement("button");
-      btnResetDep.className = "btn-mini";
-      btnResetDep.textContent = "↺";
-      btnResetDep.title = "自動計算に戻す";
-      btnResetDep.onclick = () => {
-        routeSequence[idx].actualDep = "";
-        recalcAndRender();
-      };
+      const btnResetDep = document.createElement("button"); btnResetDep.className = "btn-mini"; btnResetDep.textContent = "↺";
+      btnResetDep.onclick = () => { routeSequence[idx].actualDep = ""; recalcAndRender(); };
       depBox.appendChild(btnResetDep);
     }
 
@@ -1416,8 +1367,8 @@ function recalcAndRender() {
   if (currentView === "map") renderMapView();
 }
 
+// ==================== ビュー2：ルート確認マップ ====================
 let leafletMap = null, leafletLayer = null, markerRefs = [];
-
 function renderMapView() {
   const schedule = buildSchedule();
   const side = document.getElementById("mapSideList"), sumBar = document.getElementById("mapSummaryBar");
@@ -1427,9 +1378,7 @@ function renderMapView() {
   if (schedule.length === 0) {
     sumBar.style.display = "none";
     side.innerHTML = "<div style='padding:10px;color:#718096;'>ルートがまだ選択されていません。「ルート作成・調整」タブで配送先を選んでください。</div>";
-  } else {
-    sumBar.style.display = "block"; sumBar.innerHTML = document.getElementById("summaryBar").innerHTML;
-  }
+  } else { sumBar.style.display = "block"; sumBar.innerHTML = document.getElementById("summaryBar").innerHTML; }
 
   const originCard = document.createElement("div");
   originCard.className = "map-step-card"; originCard.style.background = "#fefcbf";
@@ -1450,26 +1399,17 @@ function renderMapView() {
     mapDiv.style.display = "block"; cvs.style.display = "none";
     if (!leafletMap) {
       leafletMap = L.map("mapContainer").setView([ORIGIN.lat, ORIGIN.lng], 12);
-      const gsiPale = L.tileLayer("https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png", {
-        attribution: '<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank">国土地理院（淡色地図）</a>', maxZoom: 18
-      });
-      const gsiStd = L.tileLayer("https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png", {
-        attribution: '<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank">国土地理院（標準地図）</a>', maxZoom: 18
-      });
-      gsiPale.addTo(leafletMap);
-      L.control.layers({ "淡色地図（見やすい）": gsiPale, "標準地図": gsiStd }).addTo(leafletMap);
+      const gsiPale = L.tileLayer("https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png", { attribution: '<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank">国土地理院（淡色地図）</a>', maxZoom: 18 });
+      const gsiStd = L.tileLayer("https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png", { attribution: '<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank">国土地理院（標準地図）</a>', maxZoom: 18 });
+      gsiPale.addTo(leafletMap); L.control.layers({ "淡色地図（見やすい）": gsiPale, "標準地図": gsiStd }).addTo(leafletMap);
       leafletLayer = L.layerGroup().addTo(leafletMap);
     }
-    setTimeout(() => leafletMap.invalidateSize(), 50);
-    leafletLayer.clearLayers(); markerRefs = [];
-
+    setTimeout(() => leafletMap.invalidateSize(), 50); leafletLayer.clearLayers(); markerRefs = [];
     const originIcon = L.divIcon({ className: "", html: `<div class="custom-pin" style="background:#1a202c;border-color:#f6e05e;">拠</div>`, iconSize: [28, 28], iconAnchor: [14, 14] });
     L.marker([ORIGIN.lat, ORIGIN.lng], { icon: originIcon, zIndexOffset: 1000 }).bindPopup(`<strong>🏢 多摩営業所（拠点）</strong><br>${ORIGIN.addr1} ${ORIGIN.addr2}`).addTo(leafletLayer);
 
-    const bounds = [[ORIGIN.lat, ORIGIN.lng]];
-    let segCoords = [[ORIGIN.lat, ORIGIN.lng]], tripIdx = 0;
+    const bounds = [[ORIGIN.lat, ORIGIN.lng]]; let segCoords = [[ORIGIN.lat, ORIGIN.lng]], tripIdx = 0;
     const tripLineColors = ["#2b6cb0", "#805ad5", "#2f855a", "#dd6b20"];
-
     schedule.forEach((d, idx) => {
       bounds.push([d.lat, d.lng]); segCoords.push([d.lat, d.lng]);
       const color = jobColors[d.jobType], textCol = (d.jobType === "base") ? "#1a202c" : "#fff";
@@ -1483,17 +1423,10 @@ function renderMapView() {
         tripIdx++; segCoords = [[ORIGIN.lat, ORIGIN.lng]];
       }
     });
-
-    if (segCoords.length > 1) {
-      segCoords.push([ORIGIN.lat, ORIGIN.lng]);
-      L.polyline(segCoords, { color: tripLineColors[tripIdx % tripLineColors.length], weight: 4, opacity: 0.85, dashArray: tripIdx > 0 ? "8, 6" : null }).addTo(leafletLayer);
-    }
+    if (segCoords.length > 1) { segCoords.push([ORIGIN.lat, ORIGIN.lng]); L.polyline(segCoords, { color: tripLineColors[tripIdx % tripLineColors.length], weight: 4, opacity: 0.85, dashArray: tripIdx > 0 ? "8, 6" : null }).addTo(leafletLayer); }
     if (bounds.length > 1) setTimeout(() => leafletMap.fitBounds(bounds, { padding: [45, 45], maxZoom: 14 }), 100);
     else leafletMap.setView([ORIGIN.lat, ORIGIN.lng], 12);
-  } else {
-    mapDiv.style.display = "none"; cvs.style.display = "block";
-    drawFallbackCanvas(cvs, schedule);
-  }
+  } else { mapDiv.style.display = "none"; cvs.style.display = "block"; drawFallbackCanvas(cvs, schedule); }
 }
 
 function drawFallbackCanvas(cvs, schedule) {
@@ -1517,6 +1450,221 @@ function drawFallbackCanvas(cvs, schedule) {
     ctx.fillStyle = (d.jobType === "base") ? "#1a202c" : "#fff"; ctx.fillText(String(idx + 1), p.x - 4, p.y + 4);
     ctx.fillStyle = "#2d3748"; ctx.fillText((d.shortName || d.name).slice(0, 8), p.x + 15, p.y + 4);
   });
+}
+
+// ==================== ビュー3：八王子市 町別タップマップ（精密座標＋同色領域厳密塗りつぶし） ====================
+const hTownDefs = [
+  { town:"堀之内",     area:"A", rgb:[74,85,104],  x:0.842, y:0.658, isBase:true },
+  { town:"大塚",       area:"A", rgb:[74,85,104],  x:0.942, y:0.625 },
+  { town:"松木",       area:"A", rgb:[74,85,104],  x:0.842, y:0.768 },
+  { town:"上柚木",     area:"A", rgb:[74,85,104],  x:0.790, y:0.780 },
+  { town:"長沼町",     area:"B", rgb:[183,121,31], x:0.775, y:0.628 },
+  { town:"北野町",     area:"B", rgb:[183,121,31], x:0.695, y:0.585 },
+  { town:"西片倉",     area:"B", rgb:[183,121,31], x:0.618, y:0.642 },
+  { town:"みなみ野",   area:"B", rgb:[183,121,31], x:0.585, y:0.700 },
+  { town:"めじろ台",   area:"B", rgb:[183,121,31], x:0.542, y:0.618 },
+  { town:"高倉町",     area:"F", rgb:[9,135,160],  x:0.742, y:0.435 },
+  { town:"大和田町",   area:"C", rgb:[221,107,32], x:0.710, y:0.460 },
+  { town:"横山町",     area:"C", rgb:[221,107,32], x:0.655, y:0.455 },
+  { town:"元本郷町",   area:"C", rgb:[221,107,32], x:0.588, y:0.462 },
+  { town:"中野上町",   area:"C", rgb:[221,107,32], x:0.582, y:0.392 },
+  { town:"中野山王",   area:"C", rgb:[221,107,32], x:0.605, y:0.362 },
+  { town:"久保山町",   area:"C", rgb:[221,107,32], x:0.715, y:0.252 },
+  { town:"川口町",     area:"C", rgb:[221,107,32], x:0.440, y:0.230 },
+  { town:"並木町",     area:"D", rgb:[197,48,48],  x:0.512, y:0.545 },
+  { town:"長房町",     area:"D", rgb:[197,48,48],  x:0.480, y:0.525 },
+  { town:"元八王子町", area:"D", rgb:[197,48,48],  x:0.405, y:0.535 }
+];
+
+let hMapLoaded = false, hTownHitMap = null, hMapW = 0, hMapH = 0;
+
+function initHachiojiMapView() {
+  if (hMapLoaded) return;
+  const fallbackBox = document.getElementById("hachiojiUploadFallback");
+  const img = new Image();
+  img.onload = () => {
+    hMapLoaded = true;
+    fallbackBox.style.display = "none";
+    renderColoredHachiojiMap(img);
+  };
+  img.onerror = () => {
+    if (img.src.endsWith("hachioji.png")) { img.src = "./hachioji.jpg"; return; }
+    try { const saved = localStorage.getItem(HMAP_STORAGE_KEY); if (saved) { img.src = saved; return; } } catch (e) {}
+    fallbackBox.style.display = "block";
+  };
+  img.src = "./hachioji.png";
+}
+
+document.getElementById("hMapFileInp").onchange = (e) => {
+  const file = e.target.files[0]; if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (ev) => {
+    try { localStorage.setItem(HMAP_STORAGE_KEY, ev.target.result); } catch (err) {}
+    const img = new Image();
+    img.onload = () => { hMapLoaded = true; document.getElementById("hachiojiUploadFallback").style.display = "none"; renderColoredHachiojiMap(img); };
+    img.src = ev.target.result;
+  };
+  reader.readAsDataURL(file);
+};
+
+function renderColoredHachiojiMap(img) {
+  const cvs = document.getElementById("hachiojiCanvas");
+  const ctx = cvs.getContext("2d", { willReadFrequently: true });
+  hMapW = cvs.width = img.width;
+  hMapH = cvs.height = img.height;
+  ctx.drawImage(img, 0, 0);
+
+  hTownHitMap = new Int8Array(hMapW * hMapH).fill(-1);
+
+  try {
+    const imgData = ctx.getImageData(0, 0, hMapW, hMapH);
+    const data = imgData.data;
+    const orig = new Uint8ClampedArray(data); // 元画像の色を保持
+    const maxPixelsPerTown = Math.floor(hMapW * hMapH * 0.06);
+
+    hTownDefs.forEach((t, tIdx) => {
+      let sx = Math.floor(t.x * hMapW), sy = Math.floor(t.y * hMapH);
+      // 開始点周囲から面ピクセル（グレー面 or 水色面）を探す
+      let found = false;
+      for (let r = 0; r <= 14 && !found; r++) {
+        for (let dy = -r; dy <= r && !found; dy++) {
+          for (let dx = -r; dx <= r && !found; dx++) {
+            const nx = sx + dx, ny = sy + dy;
+            if (nx >= 0 && nx < hMapW && ny >= 0 && ny < hMapH) {
+              const idx = ny * hMapW + nx, p = idx * 4;
+              const cr = orig[p], cg = orig[p+1], cb = orig[p+2];
+              const isGrayFace = (Math.abs(cr-cg)<15 && Math.abs(cg-cb)<15 && cr >= 120 && cr <= 185);
+              const isBlueFace = (cb > 200 && cg > 150 && cr < 140);
+              if ((isGrayFace || isBlueFace) && hTownHitMap[idx] === -1) {
+                sx = nx; sy = ny; found = true;
+              }
+            }
+          }
+        }
+      }
+      if (!found) return;
+
+      const sp = (sy * hMapW + sx) * 4;
+      const baseR = orig[sp], baseG = orig[sp + 1], baseB = orig[sp + 2];
+
+      // 開始点と色差38以内の連続領域だけを塗る（白境界線も黒文字も壁として止まるため隣に絶対漏れない）
+      const isSameFace = (idx) => {
+        const p = idx * 4;
+        const diff = Math.abs(orig[p] - baseR) + Math.abs(orig[p+1] - baseG) + Math.abs(orig[p+2] - baseB);
+        return diff <= 38;
+      };
+
+      const visited = [];
+      const queue = [sy * hMapW + sx];
+      const tempMarked = new Uint8Array(hMapW * hMapH);
+      tempMarked[sy * hMapW + sx] = 1;
+      let leaked = false, head = 0;
+
+      while (head < queue.length) {
+        const curr = queue[head++];
+        visited.push(curr);
+        if (visited.length > maxPixelsPerTown) { leaked = true; break; }
+        const cx = curr % hMapW, cy = (curr - cx) / hMapW;
+        const nbs = [cx>0?curr-1:-1, cx<hMapW-1?curr+1:-1, cy>0?curr-hMapW:-1, cy<hMapH-1?curr+hMapW:-1];
+        for (const nb of nbs) {
+          if (nb >= 0 && !tempMarked[nb] && isSameFace(nb)) {
+            tempMarked[nb] = 1;
+            queue.push(nb);
+          }
+        }
+      }
+
+      if (!leaked && visited.length >= 15) {
+        const [tr, tg, tb] = t.rgb;
+        const painted = new Set(visited);
+
+        // 文字の縁や「口」の内側などの微小な空白を2pxだけ周囲補完（白線は除く）
+        const extra = [];
+        for (const idx of visited) {
+          const cx = idx % hMapW, cy = (idx - cx) / hMapW;
+          for (let dy = -2; dy <= 2; dy++) {
+            for (let dx = -2; dx <= 2; dx++) {
+              const nx = cx + dx, ny = cy + dy;
+              if (nx >= 0 && nx < hMapW && ny >= 0 && ny < hMapH) {
+                const nidx = ny * hMapW + nx;
+                if (!painted.has(nidx)) {
+                  const np = nidx * 4;
+                  const lum = (orig[np] + orig[np+1] + orig[np+2]) / 3;
+                  // 明るい白境界線(lum > 188)は塗らずに残す
+                  if (lum <= 188) extra.push(nidx);
+                }
+              }
+            }
+          }
+        }
+        const allFill = [...visited, ...extra];
+        for (const idx of allFill) {
+          hTownHitMap[idx] = tIdx;
+          const p = idx * 4;
+          const lum = (orig[p] + orig[p+1] + orig[p+2]) / 3;
+          // 濃い黒文字(lum < 100)はそのまま残して読めるようにする
+          if (lum >= 100) {
+            data[p]     = Math.round(orig[p] * 0.35 + tr * 0.65);
+            data[p + 1] = Math.round(orig[p + 1] * 0.35 + tg * 0.65);
+            data[p + 2] = Math.round(orig[p + 2] * 0.35 + tb * 0.65);
+          }
+        }
+      }
+    });
+
+    ctx.putImageData(imgData, 0, 0);
+  } catch (e) {
+    hTownDefs.forEach(t => {
+      const px = t.x * hMapW, py = t.y * hMapH, rad = Math.min(hMapW, hMapH) * 0.025;
+      ctx.beginPath(); ctx.arc(px, py, rad, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(${t.rgb[0]},${t.rgb[1]},${t.rgb[2]},0.55)`; ctx.fill();
+      ctx.lineWidth = 2; ctx.strokeStyle = "#fff"; ctx.stroke();
+    });
+  }
+
+  const hBase = hTownDefs[0];
+  const bx = hBase.x * hMapW, by = (hBase.y - 0.015) * hMapH;
+  ctx.font = `bold ${Math.max(13, Math.round(hMapW * 0.014))}px sans-serif`;
+  ctx.fillStyle = "#fefcbf"; ctx.strokeStyle = "#1a202c"; ctx.lineWidth = 3;
+  ctx.strokeText("★拠点", bx - 18, by); ctx.fillText("★拠点", bx - 18, by);
+}
+
+document.getElementById("hachiojiCanvas").onclick = (e) => {
+  if (!hMapLoaded) return;
+  const cvs = document.getElementById("hachiojiCanvas"), rect = cvs.getBoundingClientRect();
+  const cx = Math.floor((e.clientX - rect.left) * (cvs.width / rect.width));
+  const cy = Math.floor((e.clientY - rect.top) * (cvs.height / rect.height));
+  let hitIdx = -1;
+  if (hTownHitMap && cy >= 0 && cy < hMapH && cx >= 0 && cx < hMapW) hitIdx = hTownHitMap[cy * hMapW + cx];
+  if (hitIdx === -1) {
+    const nx = cx / hMapW, ny = cy / hMapH;
+    let bestD = 0.04;
+    hTownDefs.forEach((t, idx) => { const d = Math.hypot(t.x - nx, t.y - ny); if (d < bestD) { bestD = d; hitIdx = idx; } });
+  }
+  if (hitIdx >= 0) showHTownPopup(hitIdx);
+};
+
+function showHTownPopup(townIdx) {
+  const t = hTownDefs[townIdx], box = document.getElementById("hTownPopup");
+  const list = masterData.filter(d => d.addr2.includes("八王子市" + t.town));
+  let html = `<div style="display:flex;justify-content:space-between;align-items:center;">
+    <strong style="font-size:1.05rem;color:#1a365d;">📍 八王子市 ${t.town}（${t.area}エリア）</strong>
+    <button class="btn-mini" onclick="document.getElementById('hTownPopup').style.display='none'">× 閉じる</button>
+  </div>`;
+  if (t.isBase) html += `<div class="h-client-row" style="background:#fefcbf;"><div><strong>🏢 多摩営業所（拠点）</strong><br><span style="font-size:0.8rem;">東京都 八王子市堀之内2-24-1</span></div></div>`;
+  if (list.length === 0) html += `<div style="margin-top:6px;font-size:0.86rem;color:#4a5568;">この町に登録されている得意先はありません。</div>`;
+  else {
+    list.forEach(d => {
+      const isAdded = selectedIds.has(d.id);
+      const btnHtml = isAdded ? `<button class="btn-sub" disabled>✅ ルート追加済</button>` : `<button class="btn-primary" onclick="addFromHMap('${d.id}', ${townIdx})">＋ 本日のルートに追加</button>`;
+      html += `<div class="h-client-row"><div><span class="short-badge c-${d.area}">${d.shortName}</span><strong>${d.name}</strong><br><span style="font-size:0.8rem;color:#4a5568;">${formatFullAddr(d)}</span></div><div>${btnHtml}</div></div>`;
+    });
+  }
+  box.innerHTML = html; box.style.display = "block"; box.scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
+function addFromHMap(id, townIdx) {
+  addTaskToSelection(id); renderSelector(); onSelectionOrConstraintChanged(); showHTownPopup(townIdx);
 }
 
 function copyText() {
