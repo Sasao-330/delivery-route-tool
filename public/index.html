@@ -1367,7 +1367,7 @@ function recalcAndRender() {
   if (currentView === "map") renderMapView();
 }
 
-// ==================== ビュー2：ルート確認マップ ====================
+// ビュー2：ルート確認マップ
 let leafletMap = null, leafletLayer = null, markerRefs = [];
 function renderMapView() {
   const schedule = buildSchedule();
@@ -1452,26 +1452,26 @@ function drawFallbackCanvas(cvs, schedule) {
   });
 }
 
-// ==================== ビュー3：八王子市 町別タップマップ（精密座標＋同色領域厳密塗りつぶし） ====================
+// ビュー3：八王子市 町別タップマップ（白線絶対ブロック＋精密座標）
 const hTownDefs = [
   { town:"堀之内",     area:"A", rgb:[74,85,104],  x:0.842, y:0.658, isBase:true },
   { town:"大塚",       area:"A", rgb:[74,85,104],  x:0.942, y:0.625 },
-  { town:"松木",       area:"A", rgb:[74,85,104],  x:0.842, y:0.768 },
-  { town:"上柚木",     area:"A", rgb:[74,85,104],  x:0.790, y:0.780 },
+  { town:"松木",       area:"A", rgb:[74,85,104],  x:0.855, y:0.755 },
+  { town:"上柚木",     area:"A", rgb:[74,85,104],  x:0.785, y:0.765 },
   { town:"長沼町",     area:"B", rgb:[183,121,31], x:0.775, y:0.628 },
   { town:"北野町",     area:"B", rgb:[183,121,31], x:0.695, y:0.585 },
-  { town:"西片倉",     area:"B", rgb:[183,121,31], x:0.618, y:0.642 },
+  { town:"西片倉",     area:"B", rgb:[183,121,31], x:0.632, y:0.635 },
   { town:"みなみ野",   area:"B", rgb:[183,121,31], x:0.585, y:0.700 },
-  { town:"めじろ台",   area:"B", rgb:[183,121,31], x:0.542, y:0.618 },
-  { town:"高倉町",     area:"F", rgb:[9,135,160],  x:0.742, y:0.435 },
-  { town:"大和田町",   area:"C", rgb:[221,107,32], x:0.710, y:0.460 },
-  { town:"横山町",     area:"C", rgb:[221,107,32], x:0.655, y:0.455 },
-  { town:"元本郷町",   area:"C", rgb:[221,107,32], x:0.588, y:0.462 },
+  { town:"めじろ台",   area:"B", rgb:[183,121,31], x:0.538, y:0.628 },
+  { town:"高倉町",     area:"F", rgb:[9,135,160],  x:0.765, y:0.475 },
+  { town:"大和田町",   area:"C", rgb:[221,107,32], x:0.720, y:0.485 },
+  { town:"横山町",     area:"C", rgb:[221,107,32], x:0.632, y:0.472 },
+  { town:"元本郷町",   area:"C", rgb:[221,107,32], x:0.580, y:0.465 },
   { town:"中野上町",   area:"C", rgb:[221,107,32], x:0.582, y:0.392 },
   { town:"中野山王",   area:"C", rgb:[221,107,32], x:0.605, y:0.362 },
-  { town:"久保山町",   area:"C", rgb:[221,107,32], x:0.715, y:0.252 },
+  { town:"久保山町",   area:"C", rgb:[221,107,32], x:0.720, y:0.258 },
   { town:"川口町",     area:"C", rgb:[221,107,32], x:0.440, y:0.230 },
-  { town:"並木町",     area:"D", rgb:[197,48,48],  x:0.512, y:0.545 },
+  { town:"並木町",     area:"D", rgb:[197,48,48],  x:0.512, y:0.562 },
   { town:"長房町",     area:"D", rgb:[197,48,48],  x:0.480, y:0.525 },
   { town:"元八王子町", area:"D", rgb:[197,48,48],  x:0.405, y:0.535 }
 ];
@@ -1482,11 +1482,7 @@ function initHachiojiMapView() {
   if (hMapLoaded) return;
   const fallbackBox = document.getElementById("hachiojiUploadFallback");
   const img = new Image();
-  img.onload = () => {
-    hMapLoaded = true;
-    fallbackBox.style.display = "none";
-    renderColoredHachiojiMap(img);
-  };
+  img.onload = () => { hMapLoaded = true; fallbackBox.style.display = "none"; renderColoredHachiojiMap(img); };
   img.onerror = () => {
     if (img.src.endsWith("hachioji.png")) { img.src = "./hachioji.jpg"; return; }
     try { const saved = localStorage.getItem(HMAP_STORAGE_KEY); if (saved) { img.src = saved; return; } } catch (e) {}
@@ -1513,30 +1509,28 @@ function renderColoredHachiojiMap(img) {
   hMapW = cvs.width = img.width;
   hMapH = cvs.height = img.height;
   ctx.drawImage(img, 0, 0);
-
   hTownHitMap = new Int8Array(hMapW * hMapH).fill(-1);
 
   try {
     const imgData = ctx.getImageData(0, 0, hMapW, hMapH);
     const data = imgData.data;
-    const orig = new Uint8ClampedArray(data); // 元画像の色を保持
-    const maxPixelsPerTown = Math.floor(hMapW * hMapH * 0.06);
+    const orig = new Uint8ClampedArray(data);
+    const maxPixelsPerTown = Math.floor(hMapW * hMapH * 0.05);
 
     hTownDefs.forEach((t, tIdx) => {
       let sx = Math.floor(t.x * hMapW), sy = Math.floor(t.y * hMapH);
-      // 開始点周囲から面ピクセル（グレー面 or 水色面）を探す
-      let found = false;
-      for (let r = 0; r <= 14 && !found; r++) {
+      let found = false, isBlueStart = false;
+      for (let r = 0; r <= 12 && !found; r++) {
         for (let dy = -r; dy <= r && !found; dy++) {
           for (let dx = -r; dx <= r && !found; dx++) {
             const nx = sx + dx, ny = sy + dy;
             if (nx >= 0 && nx < hMapW && ny >= 0 && ny < hMapH) {
               const idx = ny * hMapW + nx, p = idx * 4;
               const cr = orig[p], cg = orig[p+1], cb = orig[p+2];
-              const isGrayFace = (Math.abs(cr-cg)<15 && Math.abs(cg-cb)<15 && cr >= 120 && cr <= 185);
+              const isGrayFace = (Math.abs(cr-cg)<14 && Math.abs(cg-cb)<14 && cr >= 120 && cr <= 172);
               const isBlueFace = (cb > 200 && cg > 150 && cr < 140);
               if ((isGrayFace || isBlueFace) && hTownHitMap[idx] === -1) {
-                sx = nx; sy = ny; found = true;
+                sx = nx; sy = ny; found = true; isBlueStart = isBlueFace;
               }
             }
           }
@@ -1547,11 +1541,13 @@ function renderColoredHachiojiMap(img) {
       const sp = (sy * hMapW + sx) * 4;
       const baseR = orig[sp], baseG = orig[sp + 1], baseB = orig[sp + 2];
 
-      // 開始点と色差38以内の連続領域だけを塗る（白境界線も黒文字も壁として止まるため隣に絶対漏れない）
+      // 厳格な面判定（175以上の白っぽい境界線や黒文字では絶対止まる）
       const isSameFace = (idx) => {
         const p = idx * 4;
-        const diff = Math.abs(orig[p] - baseR) + Math.abs(orig[p+1] - baseG) + Math.abs(orig[p+2] - baseB);
-        return diff <= 38;
+        const r = orig[p], g = orig[p+1], b = orig[p+2];
+        if (!isBlueStart && (r > 174 || g > 174 || b > 174)) return false;
+        const diff = Math.abs(r - baseR) + Math.abs(g - baseG) + Math.abs(b - baseB);
+        return diff <= 24;
       };
 
       const visited = [];
@@ -1567,42 +1563,34 @@ function renderColoredHachiojiMap(img) {
         const cx = curr % hMapW, cy = (curr - cx) / hMapW;
         const nbs = [cx>0?curr-1:-1, cx<hMapW-1?curr+1:-1, cy>0?curr-hMapW:-1, cy<hMapH-1?curr+hMapW:-1];
         for (const nb of nbs) {
-          if (nb >= 0 && !tempMarked[nb] && isSameFace(nb)) {
-            tempMarked[nb] = 1;
-            queue.push(nb);
-          }
+          if (nb >= 0 && !tempMarked[nb] && isSameFace(nb)) { tempMarked[nb] = 1; queue.push(nb); }
         }
       }
 
       if (!leaked && visited.length >= 15) {
         const [tr, tg, tb] = t.rgb;
         const painted = new Set(visited);
-
-        // 文字の縁や「口」の内側などの微小な空白を2pxだけ周囲補完（白線は除く）
         const extra = [];
         for (const idx of visited) {
           const cx = idx % hMapW, cy = (idx - cx) / hMapW;
-          for (let dy = -2; dy <= 2; dy++) {
-            for (let dx = -2; dx <= 2; dx++) {
+          for (let dy = -1; dy <= 1; dy++) {
+            for (let dx = -1; dx <= 1; dx++) {
               const nx = cx + dx, ny = cy + dy;
               if (nx >= 0 && nx < hMapW && ny >= 0 && ny < hMapH) {
                 const nidx = ny * hMapW + nx;
                 if (!painted.has(nidx)) {
                   const np = nidx * 4;
                   const lum = (orig[np] + orig[np+1] + orig[np+2]) / 3;
-                  // 明るい白境界線(lum > 188)は塗らずに残す
-                  if (lum <= 188) extra.push(nidx);
+                  if (lum <= 170) extra.push(nidx);
                 }
               }
             }
           }
         }
-        const allFill = [...visited, ...extra];
-        for (const idx of allFill) {
+        for (const idx of [...visited, ...extra]) {
           hTownHitMap[idx] = tIdx;
           const p = idx * 4;
           const lum = (orig[p] + orig[p+1] + orig[p+2]) / 3;
-          // 濃い黒文字(lum < 100)はそのまま残して読めるようにする
           if (lum >= 100) {
             data[p]     = Math.round(orig[p] * 0.35 + tr * 0.65);
             data[p + 1] = Math.round(orig[p + 1] * 0.35 + tg * 0.65);
