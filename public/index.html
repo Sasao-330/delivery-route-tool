@@ -3,13 +3,14 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>配送ルート＆時刻表作成ツール（八王子町別マップ搭載版）</title>
+<title>配送ルート＆時刻表作成ツール（自動保存対応・完全版）</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
 <style>
   * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; box-sizing: border-box; }
   body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; margin: 0; padding: 12px; background: #f4f6f9; color: #333; }
   .top-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
   h1 { font-size: 1.2rem; margin: 0; color: #1a365d; }
+  .save-status { font-size: 0.78rem; color: #2f855a; background: #f0fff4; border: 1px solid #9ae6b4; padding: 3px 8px; border-radius: 12px; font-weight: bold; }
   .main-nav { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; background: #fff; padding: 8px 12px; border-radius: 8px; margin-bottom: 12px; box-shadow: 0 2px 4px rgba(0,0,0,0.08); }
   .nav-tabs { display: flex; gap: 8px; flex-wrap: wrap; }
   .nav-tab { padding: 8px 14px; font-size: 0.92rem; font-weight: bold; border: 2px solid #cbd5e0; background: #f7fafc; color: #4a5568; border-radius: 6px; cursor: pointer; }
@@ -121,6 +122,7 @@
 
 <div class="top-header no-print">
   <h1>🚚 配送ルート＆時刻表作成（拠点：八王子市堀之内2-24-1）</h1>
+  <span class="save-status" id="saveStatus">💾 自動保存ON</span>
 </div>
 
 <div class="main-nav no-print">
@@ -141,7 +143,7 @@
     <div class="row">
       <input type="text" id="searchBox" style="flex:1;min-width:220px;" placeholder="🔍 得意先名・カナ・得意先名称・住所で検索..." oninput="renderSelector()">
       <label style="font-size:0.86rem;font-weight:bold;">種別(新規選択時):
-        <select id="defaultJobType">
+        <select id="defaultJobType" onchange="saveSessionState()">
           <option value="delivery">納品</option>
           <option value="return">返却</option>
           <option value="both">納品と返却</option>
@@ -402,6 +404,10 @@
     <div class="m-page active" id="mPage1">
       <div class="m-section-title">1. ヘッダー部分（画面最上部のナビゲーション）</div>
       <div class="m-item">
+        <div class="m-item-head">💾 自動保存機能について</div>
+        <div class="m-item-body">入力・選択した今日のルートは<strong>操作するたびに自動で端末に保存</strong>されます。途中でアプリを閉じても、次に開いた時にそのまま続きから再開できます。</div>
+      </div>
+      <div class="m-item">
         <div class="m-item-head">📝 ルート作成・調整（タブ）</div>
         <div class="m-item-body">普段メインで操作する画面です。得意先の検索・チェック、個人宅や帰社（2便）の追加、出発時間・作業時間・順番の調整をすべてここで行います。</div>
       </div>
@@ -431,7 +437,7 @@
       </div>
       <div class="m-item">
         <div class="m-item-head">＋ 帰社（2便積込）を追加 ＆ 全解除（ボタン）</div>
-        <div class="m-item-body">1度「多摩営業所」に戻って積み込む（2便にする）ときに使います。「全解除」はすべての選択と時刻入力を白紙に戻します。</div>
+        <div class="m-item-body">1度「多摩営業所」に戻って積み込む（2便にする）ときに使います。「全解除」は確認メッセージのあと、すべての選択と保存中の本日ルートを白紙に戻します（翌日分を作る時にお使いください）。</div>
       </div>
       <div class="m-item">
         <div class="m-item-head">エリアタブ ＆ 得意先リスト各行（A〜K順・郵便番号順）</div>
@@ -506,6 +512,7 @@
 const ORIGIN = { id: "ORIGIN", area: "拠点", shortName: "多摩営業所", name: "多摩営業所（帰社・積込）", addr1: "東京都", addr2: "八王子市堀之内2-24-1", bldg: "", lat: 35.6305, lng: 139.4035 };
 const STORAGE_KEY = "tama_route_custom_clients_v2";
 const HMAP_STORAGE_KEY = "tama_route_hachioji_img_v1";
+const SESSION_KEY = "tama_route_current_session_v1";
 
 const baseMasterData = [
   {id:"c12476", area:"E", zip:"2060035", shortName:"さくら唐木田", kana:"サクラカラキダ", name:"さくらの郷 唐木田", addr1:"東京都", addr2:"多摩市唐木田1-29-11", bldg:"さくらの郷 唐木田", lat:35.614, lng:139.413},
@@ -647,6 +654,64 @@ function rebuildMasterData() {
     const label = `${d.shortName}（${d.name}）`;
     if (!seen.has(label)) { seen.add(label); const opt = document.createElement("option"); opt.value = d.shortName; opt.label = label; dl.appendChild(opt); }
   });
+}
+
+// ===== 本日のルート自動保存＆復元 =====
+function saveSessionState() {
+  try {
+    const dirRadio = document.querySelector('input[name="dir"]:checked');
+    const payload = {
+      selectedIds: [...selectedIds],
+      itemConfigs,
+      routeSequence,
+      manualLocked,
+      uidCounter,
+      startTime: document.getElementById("startTime").value,
+      defaultStayMin: document.getElementById("defaultStayMin").value,
+      defaultJobType: document.getElementById("defaultJobType").value,
+      speedKmh: document.getElementById("speedKmh").value,
+      dir: dirRadio ? dirRadio.value : "ccw",
+      savedTime: getNowHHMM()
+    };
+    localStorage.setItem(SESSION_KEY, JSON.stringify(payload));
+    const st = document.getElementById("saveStatus");
+    if (st) st.textContent = `💾 自動保存済み (${payload.savedTime})`;
+  } catch (e) {}
+}
+
+function loadSessionState() {
+  try {
+    const raw = localStorage.getItem(SESSION_KEY);
+    if (!raw) return;
+    const data = JSON.parse(raw);
+    if (!data) return;
+
+    if (data.startTime) document.getElementById("startTime").value = data.startTime;
+    if (data.defaultStayMin !== undefined) document.getElementById("defaultStayMin").value = data.defaultStayMin;
+    if (data.defaultJobType) document.getElementById("defaultJobType").value = data.defaultJobType;
+    if (data.speedKmh) document.getElementById("speedKmh").value = data.speedKmh;
+    if (data.dir) {
+      const r = document.querySelector(`input[name="dir"][value="${data.dir}"]`);
+      if (r) r.checked = true;
+    }
+    if (data.itemConfigs) {
+      Object.keys(data.itemConfigs).forEach(k => {
+        if (itemConfigs[k]) itemConfigs[k] = data.itemConfigs[k];
+      });
+    }
+    const validIds = new Set(masterData.map(d => d.id));
+    if (Array.isArray(data.selectedIds)) {
+      selectedIds = new Set(data.selectedIds.filter(id => validIds.has(id)));
+    }
+    if (Array.isArray(data.routeSequence)) {
+      routeSequence = data.routeSequence.filter(r => r.kind !== "task" || validIds.has(r.id));
+    }
+    manualLocked = Boolean(data.manualLocked);
+    if (data.uidCounter) uidCounter = Math.max(uidCounter, data.uidCounter);
+
+    const st = document.getElementById("saveStatus");
+    if (st && data.savedTime) st.textContent = `💾 前回の続きを復元 (${data.savedTime}保存)`;
+  } catch (e) {}
 }
 
 let lastLookedZipMap = {};
@@ -924,9 +989,11 @@ function addReturnBase() {
 }
 
 function clearAll() {
+  if (routeSequence.length > 0 && !confirm("本日のルートと入力内容をすべてリセットしますか？")) return;
   selectedIds.clear(); routeSequence = []; manualLocked = false;
   const defStay = Math.max(0, parseInt(document.getElementById("defaultStayMin").value, 10) || 10);
   masterData.forEach(d => { itemConfigs[d.id] = { jobType: "delivery", stay: defStay, stayEdited: false, tc: { type: "none", time: "10:00" } }; });
+  try { localStorage.removeItem(SESSION_KEY); } catch (e) {}
   renderSelector(); recalcAndRender();
 }
 
@@ -1219,6 +1286,8 @@ function renderGoogleMapButtons(schedule) {
 }
 
 function recalcAndRender() {
+  saveSessionState();
+
   const schedule = buildSchedule();
   const visitCount = schedule.filter(s => s.kind !== "base").length;
   document.getElementById("countDisp").textContent = visitCount;
@@ -1452,7 +1521,7 @@ function drawFallbackCanvas(cvs, schedule) {
   });
 }
 
-// ビュー3：八王子市 町別タップマップ（白線絶対ブロック＋精密座標）
+// ビュー3：八王子市 町別タップマップ
 const hTownDefs = [
   { town:"堀之内",     area:"A", rgb:[74,85,104],  x:0.842, y:0.658, isBase:true },
   { town:"大塚",       area:"A", rgb:[74,85,104],  x:0.942, y:0.625 },
@@ -1541,7 +1610,6 @@ function renderColoredHachiojiMap(img) {
       const sp = (sy * hMapW + sx) * 4;
       const baseR = orig[sp], baseG = orig[sp + 1], baseB = orig[sp + 2];
 
-      // 厳格な面判定（175以上の白っぽい境界線や黒文字では絶対止まる）
       const isSameFace = (idx) => {
         const p = idx * 4;
         const r = orig[p], g = orig[p+1], b = orig[p+2];
@@ -1695,10 +1763,15 @@ function copyText() {
   navigator.clipboard.writeText(txt).then(() => alert("指示用テキストをコピーしました！"));
 }
 
+// 初期化（前回状態の自動復元付き）
 loadCustomClients();
 rebuildMasterData();
+loadSessionState();
 initTabs();
 renderSelector();
+if (routeSequence.length > 0) {
+  recalcAndRender();
+}
 </script>
 </body>
 </html>
